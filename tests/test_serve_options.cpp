@@ -194,6 +194,31 @@ int main() {
         } catch (const std::invalid_argument&) { rejected = true; }
         failures += check(rejected, "an invalid --prefill-stall-budget-ms was accepted");
     }
+    // The peer-prefill span cap: 1 by default past one lane, 0 for one lane, at most the
+    // eight chunks of a span; an explicit value (0 included) is always kept.
+    failures += check(parse({"ninfer-serve", "model.ninfer"}).peer_prefill_span_chunks == 0 &&
+                          parse({"ninfer-serve", "model.ninfer", "--max-concurrency", "1"})
+                                  .peer_prefill_span_chunks == 0 &&
+                          parse({"ninfer-serve", "model.ninfer", "--max-concurrency", "2"})
+                                  .peer_prefill_span_chunks == 1 &&
+                          parse({"ninfer-serve", "model.ninfer", "--max-concurrency", "auto"})
+                                  .peer_prefill_span_chunks == 1 &&
+                          parse({"ninfer-serve", "model.ninfer", "--max-concurrency", "1",
+                                 "--peer-prefill-span-chunks", "1"})
+                                  .peer_prefill_span_chunks == 1 &&
+                          parse({"ninfer-serve", "model.ninfer", "--peer-prefill-span-chunks",
+                                 "0", "--max-concurrency", "2"})
+                                  .peer_prefill_span_chunks == 0 &&
+                          parse({"ninfer-serve", "model.ninfer", "--peer-prefill-span-chunks", "2"})
+                                  .peer_prefill_span_chunks == 2,
+                      "--peer-prefill-span-chunks defaults by lane count and keeps its value");
+    for (const char* value : {"9", "-1", "x"}) {
+        bool rejected = false;
+        try {
+            (void)parse({"ninfer-serve", "model.ninfer", "--peer-prefill-span-chunks", value});
+        } catch (const std::invalid_argument&) { rejected = true; }
+        failures += check(rejected, "an invalid --peer-prefill-span-chunks was accepted");
+    }
     // The drafter's kept experts: the Engine's default unless set, DSpark only.
     failures += check(!parse({"ninfer-serve", "model.ninfer"}).speculative.draft_experts,
                       "--draft-experts must default");
@@ -1802,6 +1827,7 @@ int main() {
                                         "--no-thinking",
                                         "--no-webui",
                                         "--pending-timeout-ms",
+                                        "--peer-prefill-span-chunks",
                                         "--port",
                                         "--post-thinking",
                                         "--post-thinking-sampler",
